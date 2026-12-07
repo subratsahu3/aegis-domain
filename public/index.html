@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AegisDomain — High-Security Domain Provider</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="shield">AEGIS</span>
+      <div>
+        <h1>AegisDomain</h1>
+        <p class="subtitle">Zero-SSRF Custom Domain &amp; Subdomain Provider</p>
+      </div>
+    </div>
+    <div class="topbar-meta">
+      <span id="policyBadge" class="badge badge-neutral">Loading policy...</span>
+      <button id="logoutBtn" class="btn btn-ghost hidden" type="button">Sign Out</button>
+    </div>
+  </header>
+
+  <main class="container">
+    <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+
+    <!-- Auth Panel -->
+    <section id="authSection" class="card auth-card">
+      <div class="tabs">
+        <button id="tabLogin" class="tab active" type="button">Sign In</button>
+        <button id="tabRegister" class="tab" type="button">Create Account</button>
+      </div>
+      <form id="authForm" class="stack">
+        <label>
+          Email Address
+          <input id="authEmail" type="email" required autocomplete="email" placeholder="developer@example.com" />
+        </label>
+        <label>
+          Password
+          <input id="authPassword" type="password" required autocomplete="current-password" placeholder="Min 10 chars, upper + lower + digit" />
+        </label>
+        <button id="authSubmitBtn" class="btn btn-primary" type="submit">Sign In</button>
+      </form>
+      <p class="muted small">
+        Protected by scrypt password hashing, HMAC-SHA256 tokens, strict CSP, and rate limiting.
+      </p>
+    </section>
+
+    <!-- Main Dashboard -->
+    <section id="dashboardSection" class="hidden stack-lg">
+      <div class="grid-2">
+        <!-- Claim Subdomain -->
+        <div class="card">
+          <h2>Claim Managed Subdomain</h2>
+          <p class="muted small">Provisioned immediately with DNSSEC inheritance, strict CAA, and automated TLS.</p>
+          <form id="claimSubdomainForm" class="row-form">
+            <input id="subdomainLabel" type="text" required minlength="2" maxlength="63" placeholder="myapp" />
+            <span id="baseZoneSuffix" class="zone-suffix">.aegis.example.net</span>
+            <button class="btn btn-primary" type="submit">Claim</button>
+          </form>
+        </div>
+
+        <!-- Register Custom Domain -->
+        <div class="card">
+          <h2>Connect Custom Domain</h2>
+          <p class="muted small">Verified via SSRF-safe DNS TXT challenge + DNSSEC &amp; CAA posture evaluation.</p>
+          <form id="registerCustomForm" class="row-form">
+            <input id="customFqdn" type="text" required placeholder="app.yourdomain.com" />
+            <button class="btn btn-primary" type="submit">Add Domain</button>
+          </form>
+        </div>
+      </div>
+
+      <!-- Domains List & Inspector -->
+      <div class="grid-dashboard">
+        <div class="card">
+          <div class="card-header">
+            <h2>Your Domains</h2>
+            <button id="refreshDomainsBtn" class="btn btn-ghost btn-sm" type="button">Refresh</button>
+          </div>
+          <div id="domainsList" class="domain-list"></div>
+        </div>
+
+        <div class="card">
+          <div id="domainEmptyState" class="empty-state">
+            Select a domain to manage DNS records, ownership verification, CAA/DNSSEC posture, and TLS.
+          </div>
+          <div id="domainInspector" class="hidden stack">
+            <div class="card-header">
+              <div>
+                <h2 id="inspectorFqdn"></h2>
+                <div id="inspectorBadges" class="badges-row"></div>
+              </div>
+              <div class="btn-group">
+                <button id="exportZoneBtn" class="btn btn-ghost btn-sm" type="button">Export Zone</button>
+                <button id="renewTlsBtn" class="btn btn-ghost btn-sm" type="button">Renew TLS</button>
+                <button id="deleteDomainBtn" class="btn btn-danger btn-sm" type="button">Delete</button>
+              </div>
+            </div>
+
+            <!-- Challenge Box for pending custom domains -->
+            <div id="challengeBox" class="alert hidden">
+              <strong>DNS Ownership Challenge Required</strong>
+              <p class="small">Add this TXT record at your DNS provider, then click Verify:</p>
+              <div class="code-grid">
+                <div><span class="muted">Record Name:</span> <code id="challengeName"></code></div>
+                <div><span class="muted">TXT Value:</span> <code id="challengeToken"></code></div>
+              </div>
+              <div class="btn-group">
+                <button id="verifyDomainBtn" class="btn btn-primary btn-sm" type="button">Verify DNS Now</button>
+                <button id="rotateChallengeBtn" class="btn btn-ghost btn-sm" type="button">Rotate Token</button>
+              </div>
+            </div>
+
+            <!-- Add DNS Record -->
+            <form id="addRecordForm" class="record-form">
+              <select id="recType" aria-label="Record Type">
+                <option value="A">A</option>
+                <option value="AAAA">AAAA</option>
+                <option value="CNAME">CNAME</option>
+                <option value="TXT">TXT</option>
+                <option value="MX">MX</option>
+                <option value="CAA">CAA</option>
+              </select>
+              <input id="recName" type="text" required value="@" placeholder="@ or sub" />
+              <input id="recValue" type="text" required placeholder="Public IPv4 (e.g. 203.0.113.10 is blocked; use real public IP)" />
+              <input id="recTtl" type="number" min="60" max="86400" value="300" />
+              <input id="recPriority" type="number" min="0" max="65535" placeholder="MX prio" class="hidden" />
+              <button class="btn btn-primary btn-sm" type="submit">Add Record</button>
+            </form>
+
+            <!-- Records Table -->
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Type</th>
+                    <th>Name</th>
+                    <th>Value</th>
+                    <th>TTL</th>
+                    <th>Action</th>
+                  </tr>
+                </thead>
+                <tbody id="recordsTbody"></tbody>
+              </table>
+            </div>
+
+            <pre id="zonePreview" class="zone-preview hidden"></pre>
+          </div>
+        </div>
+      </div>
+
+      <!-- API Keys & Audit Log -->
+      <div class="grid-2">
+        <div class="card stack">
+          <h2>Scoped API Keys</h2>
+          <form id="createKeyForm" class="row-form">
+            <input id="keyName" type="text" required minlength="2" placeholder="ci-deploy-key" />
+            <button class="btn btn-primary btn-sm" type="submit">Generate Key</button>
+          </form>
+          <div id="newKeyBanner" class="alert hidden">
+            <strong>Copy your API key now (shown once):</strong>
+            <code id="newKeySecret"></code>
+          </div>
+          <div id="keysList" class="stack-sm"></div>
+        </div>
+
+        <div class="card stack">
+          <div class="card-header">
+            <h2>Security Audit Log</h2>
+            <button id="refreshAuditBtn" class="btn btn-ghost btn-sm" type="button">Refresh</button>
+          </div>
+          <div id="auditList" class="audit-list"></div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script src="/app.js" defer></script>
+</body>
+</html>
