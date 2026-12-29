@@ -7,3 +7,8 @@ data/
 *.sqlite-shm
 coverage/
 .DS_Store
+
+# Security & cache hygiene
+__pycache__/
+*.py[cod]
+security-artifacts/
